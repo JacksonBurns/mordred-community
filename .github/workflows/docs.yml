@@ -1,7 +1,10 @@
 name: Documentation
 on:
   schedule:
-    - cron: "0 8 * * 1"
+    # Off-peak slot (03:37 UTC, Mondays): 08:00 lands on the daily
+    # top-of-hour scheduler pileup and EU-morning hosted-runner demand
+    # (see ci.yml / PR #27).
+    - cron: "37 3 * * 1"
   push:
     branches: [main]
   workflow_dispatch:
@@ -25,23 +28,31 @@ jobs:
         run: |
           git fetch --all
           git reset --hard origin/main
-      - uses: mamba-org/setup-micromamba@main
+      # Pinned to a release tag, conda-forge only: same fix as ci.yml (PR #26).
+      # The `defaults` channel let anaconda.com republish builds that crash
+      # micromamba on Windows; nothing here needs pkgs/main.
+      - uses: mamba-org/setup-micromamba@v3.2.1
         with:
           environment-name: temp
           condarc: |
             channels:
-              - defaults
               - conda-forge
             channel_priority: flexible
           create-args: |
             python=3.12
+      # `conda install sphinx chardet` is gone: `conda` no longer exists on
+      # ubuntu-latest runners (image 20261122.9 = Ubuntu 26.04 dropped the
+      # preinstalled Miniconda this step silently relied on -> exit 127).
+      # Sphinx stack now installs via pip, mirroring ci.yml's proven pattern.
+      # m2r (unmaintained) replaced with m2r2 + mistune==0.8.4, converting
+      # README.md -> README.rst for the introduction page include.
       - name: Install Dependencies
         run: |
-          conda install sphinx chardet
-          python -m pip install .[full] m2r
+          python -m pip install sphinx m2r2 "mistune==0.8.4"
+          python -m pip install .[full]
       - name: Build Docs
         run: |
-          m2r README.md
+          m2r2 README.md
           cd docs
           make clean html
       - name: Publish documentation
